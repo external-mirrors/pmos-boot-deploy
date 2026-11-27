@@ -69,8 +69,10 @@ bootimg_filename="boot.img"
 
 # getopts / get_options set the following 'global' variables:
 kernel_filename=
+kernel_indir=
 initfs_filename=
 work_dir=
+kernel_release=
 output_dir="/boot"
 additional_files=
 local_deviceinfo=""
@@ -82,6 +84,7 @@ Where:
 	-i  filename of the initfs in the input directory
 	-k  filename of the kernel in the input directory (DEPRECATED: do not use)
 	-d  path to directory containing input initfs, kernel
+	-r  kernel release to deploy
 	-o  path to output directory {default: /boot}
 	-c  path to local deviceinfo {default: source /etc/deviceinfo after /usr/share/deviceinfo/deviceinfo}
 
@@ -89,7 +92,7 @@ Where:
 }
 
 get_options() {
-	while getopts k:i:d:o:c: opt
+	while getopts k:i:d:r:o:c: opt
 	do
 		case $opt in
 			k)
@@ -99,6 +102,8 @@ get_options() {
 				initfs_filename="$OPTARG";;
 			d)
 				work_dir="$OPTARG";;
+			r)
+				kernel_release="$OPTARG";;
 			o)
 				output_dir="$OPTARG";;
 			c)
@@ -134,30 +139,40 @@ get_options() {
 }
 
 get_kernel() {
+	local base_path
 	local kernel
-	# Find first vmlinuz* file, skipping boot-deploy generated variants
-	for kernel in "$output_dir"/vmlinuz*; do
-		if [ -f "$kernel" ]; then
-			# Skip kernels with suffixes added by boot-deploy
-			case "$kernel" in
-				*-dtb|*-mtk) continue ;;
-			esac
-			kernel_filename="$(basename "$kernel")"
-			break
+	local kernel_release_dir="/usr/lib/modules/$kernel_release"
+
+	# We prefer kernels to be installed to the kernel release directory, but still
+	# fall back to looking for them in the output directory
+	for base_path in "$kernel_release_dir" "$output_dir"; do
+		# Find first vmlinuz* file, skipping boot-deploy generated variants
+		for kernel in "$base_path"/vmlinuz*; do
+			if [ -f "$kernel" ]; then
+				# Skip kernels with suffixes added by boot-deploy
+				case "$kernel" in
+					*-dtb|*-mtk) continue ;;
+				esac
+				kernel_filename="$(basename "$kernel")"
+				kernel_indir="$base_path"
+				break
+			fi
+		done
+
+		# Fallback to linux.efi if no vmlinuz* found
+		if [ -z "$kernel_filename" ] && [ -f "$base_path/linux.efi" ]; then
+			kernel_filename="linux.efi"
+			kernel_indir="$base_path"
 		fi
 	done
 
-	# Fallback to linux.efi if no vmlinuz* found
-	if [ -z "$kernel_filename" ] && [ -f "$output_dir/linux.efi" ]; then
-		kernel_filename="linux.efi"
-	fi
-
 	if [ -z "$kernel_filename" ]; then
-		log "ERROR: No kernel found in $output_dir (checked: vmlinuz*, linux.efi)"
+		log "ERROR: No kernel found in $kernel_release_dir or $output_dir (checked: vmlinuz*, linux.efi)"
 		exit 1
 	fi
 
-	cp "$output_dir/$kernel_filename" "$work_dir/$kernel_filename"
+	cp "$kernel_indir/$kernel_filename" "$work_dir/$kernel_filename"
+	additional_files="$additional_files ${kernel_filename}"
 }
 
 # Return the free space (bytes) for the mount point that contains the given
@@ -602,11 +617,15 @@ generate_bootloader_spec_conf() {
 	# systemd-boot
 	# Some kernels use linux.efi as the name instead, that was handled by
 	# mkinitfs before, but it's better to handle it here
-	if [ -e "${output_dir}/linux.efi" ]; then
+	if [ -e "${kernel_indir}/linux.efi" ]; then
 		_kernel_filename="linux.efi"
+		cp "${kernel_indir}/linux.efi" "$workdir/linux.efi"
+		additional_files="$additional_files linux.efi"
 	fi
-	if [ -e "${output_dir}/${kernel_filename}.efi" ]; then
+	if [ -e "${kernel_indir}/${kernel_filename}.efi" ]; then
 		_kernel_filename="${kernel_filename}.efi"
+		cp "${kernel_indir}/${kernel_filename}.efi" "$workdir/${kernel_filename}.efi"
+		additional_files="$additional_files ${kernel_filename}.efi"
 	fi
 
 	# Notes:
@@ -1415,6 +1434,7 @@ check_destination_free_space() {
 # $1: name of dtb to find
 find_dtb() {
 	local _filename="$1"
+	local kernel_release_dir="/usr/lib/modules/$kernel_release"
 
 	if [ -z "$_filename" ]; then
 		log "ERROR: dtb name was an empty string"
@@ -1428,11 +1448,21 @@ find_dtb() {
 
 	local _dtb_found="false"
 	local _dtb=
-	# Alpine and modern pmOS dtb paths
-	_dtb="$(find /boot -path "/boot/dtbs*/$_filename.dtb")"
+
+	# Preferred dtb path under /usr
+	_dtb="$(find "$kernel_release_dir" -path "$kernel_release_dir/dtbs*/$_filename.dtb")"
 	if [ -n "$_dtb" ] ; then
 		_dtb_found="true"
 	fi
+
+	# Alpine and older Nura version dtb paths
+	if [ "$_dtb_found" = "false" ] && [ -e /boot ]; then
+		_dtb="$(find /boot -path "/boot/dtbs*/$_filename.dtb")"
+		if [ -n "$_dtb" ] ; then
+			_dtb_found="true"
+		fi
+	fi
+
 	# Legacy postmarketOS dtb path (for backwards compatibility)
 	if [ -e "/usr/share/dtb/$_filename.dtb" ] && [ "$_dtb_found" = "false" ]; then
 		_dtb="/usr/share/dtb/$_filename.dtb"
@@ -1440,6 +1470,7 @@ find_dtb() {
 	fi
 	if [ "$_dtb_found" = "false" ]; then
 		log "ERROR: Unable to find $_filename.dtb in the following locations:"
+		log "    - $kernel_release_dir/dtbs*"
 		log "    - /boot/dtbs*"
 		log "    - /usr/share/dtb/"
 		exit 1
