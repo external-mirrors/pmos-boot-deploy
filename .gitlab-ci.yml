@@ -1,7 +1,7 @@
 image: alpine:latest
 
 variables:
-  CI_TRON_TEMPLATE_PROJECT: &ci-tron-template-project postmarketOS/ci-common
+  CI_TRON_TEMPLATE_PROJECT: &ci-tron-template-project nura/ci-common
   CI_TRON_JOB_TEMPLATE_PROJECT_URL: $CI_SERVER_URL/$CI_TRON_TEMPLATE_PROJECT
   CI_TRON_JOB_TEMPLATE_COMMIT: &ci-tron-template-commit 1c70e34b7a610cda1d7f048f6b50ca9c10f52995
 
@@ -34,11 +34,11 @@ integration test:
   stage: integration tests
   before_script:
     - apk add curl android-tools file
-    - apk add --allow-untrusted -X http://mirror.postmarketos.org/postmarketos/main/ mkbootimg-osm0sis pxa-mkbootimg
-    # Force IPv4 for gitlab.postmarketos.org until it supports IPv6 too, OSUOSL is
+    - apk add --allow-untrusted -X http://mirror.nura.eco/postmarketos/main/ mkbootimg-osm0sis pxa-mkbootimg
+    # Force IPv4 for gitlab.nura.eco until it supports IPv6 too, OSUOSL is
     # working on it (infra#195)
-    - "echo '140.211.167.182 gitlab.postmarketos.org' >> /etc/hosts"
-    - curl -4fsSL "https://gitlab.postmarketos.org/postmarketOS/ci-common/-/raw/main/install_pmbootstrap.sh" | sh
+    - "echo '140.211.167.182 gitlab.nura.eco' >> /etc/hosts"
+    - curl -4fsSL "https://gitlab.nura.eco/nura/ci-common/-/raw/main/install_pmbootstrap.sh" | sh
     - su pmos -c "pmbootstrap config device ${DEVICE}"
     - su pmos -c "pmbootstrap config ui none"
   script:
