@@ -60,7 +60,7 @@ integration test:
       # Android device with appended DTB and standard boot.img
       - DEVICE: oneplus-enchilada
       # Chromebook with depthcharge image (creates /boot/vmlinuz.kpart)
-      - DEVICE: google-veyron
+      - DEVICE: google-kukui
       # ThinkPad x13s generates systemd-boot config
       - DEVICE: lenovo-21bx
       # Another standard Android device, but an msm8916 one
