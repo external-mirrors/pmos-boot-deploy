@@ -34,7 +34,6 @@ deviceinfo_bootimg_override_payload_compression=""
 deviceinfo_bootimg_override_payload_append_dtb=""
 deviceinfo_bootimg_override_initramfs=""
 deviceinfo_cgpt_kpart=""
-deviceinfo_create_prep_boot=""
 deviceinfo_depthcharge_board=""
 deviceinfo_depthcharge_compression=""
 deviceinfo_dtb=""
@@ -50,7 +49,6 @@ deviceinfo_generate_bootimg=""
 deviceinfo_generate_cmdline_txt=""
 deviceinfo_generate_depthcharge_image=""
 deviceinfo_generate_extlinux_config=""
-deviceinfo_generate_grub_config=""
 deviceinfo_generate_uboot_fit_images=""
 deviceinfo_generate_uboot_env=""
 deviceinfo_generate_legacy_uboot_initfs=""
@@ -203,12 +201,10 @@ validate_deviceinfo() {
 		deviceinfo_bootimg_pxa \
 		deviceinfo_bootimg_qcdt \
 		deviceinfo_bootimg_qcdt_type \
-		deviceinfo_create_prep_boot \
 		deviceinfo_flash_kernel_on_update \
 		deviceinfo_generate_bootimg \
 		deviceinfo_generate_depthcharge_image \
 		deviceinfo_generate_extlinux_config \
-		deviceinfo_generate_grub_config \
 		deviceinfo_generate_legacy_uboot_initfs \
 		deviceinfo_generate_uboot_fit_images \
 		deviceinfo_generate_uboot_env \
@@ -1181,41 +1177,6 @@ label $distro_name
 EOF
 
 	additional_files="$additional_files extlinux.conf:/extlinux/extlinux.conf"
-}
-
-create_grub_config() {
-	[ "${deviceinfo_generate_grub_config}" = "true" ] || return 0
-
-	if [ "$(echo "$deviceinfo_dtb" | wc -w)" -gt 1 ]; then
-		log "ERROR: deviceinfo_dtb contains more than one dtb"
-		exit 1
-	fi
-
-	log_arrow "Generating grub.cfg"
-
-	local _dtb_line=""
-	if [ -n "$deviceinfo_dtb" ]; then
-		_dtb_line="devicetree /$(basename "$deviceinfo_dtb").dtb"
-	fi
-
-	if [ "${deviceinfo_create_prep_boot}" = "true" ]; then
-		prefix="/boot"
-	else
-		prefix=""
-	fi
-
-	cat <<EOF > "$work_dir/grub.cfg"
-timeout=0
-
-menuentry "$distro_name" {
-	linux $prefix/$kernel_filename $(get_cmdline)
-	$(printf "%s" "$(list_ucode $output_dir)" | sed 's|^|initrd /|')
-	initrd $prefix/$initfs_filename
-	$_dtb_line
-}
-EOF
-
-	additional_files="$additional_files grub.cfg:/grub/grub.cfg"
 }
 
 create_cmdline_txt() {

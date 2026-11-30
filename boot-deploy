@@ -42,7 +42,6 @@ create_uboot_files
 create_bootimg
 create_depthcharge_kernel_image
 create_extlinux_config
-create_grub_config
 create_cmdline_txt
 add_systemd_boot
 
